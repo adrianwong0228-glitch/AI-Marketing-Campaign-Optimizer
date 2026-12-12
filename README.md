@@ -1,4 +1,4 @@
-# Foundation v0.1 · private source backup
+# Adaptive optimization v0.2 · private source backup
 
 This is a standalone snapshot of the participant-authored implementation. There is no input archive or competition Git history here. The full coverage command and dataset integration tests described below require the authorized inputs in the original development checkout. Run the synthetic tests here from code/tests with the parent code directory on PYTHONPATH. The two synthetic revision descriptions in test_foundation.py are paraphrased for this backup. Short parser strings and schema names remain part of the implementation.
 
@@ -6,30 +6,34 @@ This is a standalone snapshot of the participant-authored implementation. There 
 
 1. Keep the original development checkout authoritative. Finish its tests there and append the development log there only. Record the milestone and test results without including private data in this repository.
 2. In this backup check git status --short and git remote -v. Stop on uncommitted work or an unexpected destination. Work on a new local branch from the last reviewed backup commit. Never merge the competition repository, add it as a remote or copy its .git directory.
-3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/{api,archive,contract,main,metrics,verify}.py and code/tests/{test_foundation,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
+3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/{allocation_check,api,archive,budget,contract,diagnostics,eligibility,main,metrics,optimization,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
 4. Reject symlinks, credentials, raw data, worked answers, transcripts, traces, generated plans, caches and archives. Check code, tests, comments, docs and Git author metadata for private material. Recheck contest rules and repository access before any external transfer.
 5. Run the synthetic tests locally. Use git add -- followed by the exact reviewed paths. Inspect git diff --cached --stat, git diff --cached, git diff --cached --check and git status --short. Confirm every staged change belongs in the milestone. Commit locally and verify git ls-tree -r --name-only HEAD and git log -1.
 6. Keep the commit local until the owner explicitly approves a push. First verify repository privacy, collaborators and remote history. If the remote has independent commits, stop and review the difference. Never force-push or assume that a private backup authorizes public distribution.
 
 ---
 
-
-# Campaign evidence foundation
+# Campaign decision agent v0.2
 
 See [DESIGN.md](DESIGN.md) for approved decisions, planned features and open choices.
 
-Use Python 3.11 or later. Tested on Windows with Python 3.13.5 and its bundled SQLite.
+Tested on Windows x64 with CPython 3.13.5, SciPy 1.18.1 and NumPy 2.5.5.
 Run from the original development checkout with authorized inputs beside code/.
 
 ```powershell
-python -m pip install --no-index -r code/requirements.txt
-python code/main.py --coverage --verify
+python -m venv .venv
+.\.venv\Scripts\python -m pip install --only-binary=:all: -r code/requirements.txt
+.\.venv\Scripts\python code/main.py --coverage --verify --optimize
 Set-Location code
-python -m unittest discover -s tests -v
+..\.venv\Scripts\python -m unittest discover -s tests -v
 ```
 
-The dependency manifest currently needs no external packages. Coverage reports aggregate retrieval
-and observation counts. It makes no network calls and writes no predictions.
+Installation requires the pinned packages or a local wheel cache. After installation the
+diagnostic run is offline and writes no submission CSV. Add --trace code/traces/run-name.jsonl
+to the root invocation for a fresh local trace. Choose a new filename for each run.
+The JSON summary includes the sample comparison, algorithm counts and deferred case IDs.
+The diagnostic compares allocations by scope, ad and cents plus the unallocated balance.
+It only opens the worked plans after solving all sample requests.
 
 The optional verification pass opens a second read-only SQL view of the source databases.
 It checks client scopes, delivered ads, published outcome and secondary histories, current limits,
@@ -49,6 +53,14 @@ archive = Archive()
 case_id = next(iter(archive.requests))
 analysis = EvidenceAPI(archive).analyze(case_id)
 print(analysis.metrics[0].sources)
+
+from budget import optimize, what_if_budget
+booking = optimize(EvidenceAPI(archive), case_id)
+if booking.plan is None:
+    print(booking.unresolved)
+else:
+    print(booking.plan.amounts, booking.plan.remaining)  # cents
+    print(what_if_budget(booking, 50))  # hypothetical USD, original constraints
 ```
 
 Use contract.decision_metric(request, result) to convert one delivery to the typed output
@@ -85,8 +97,27 @@ for pool_observations. Secondary rates use the underlying counts, with full prec
 
 Signed term extraction covers dated per-ad prices and explicit reservation contribution quotes.
 Reservation-only terms apply to reservation_value, which floors projected whole outcomes.
-Unknown economics remain unavailable. Narrative business conditions, experimental validity,
-creative review, optimization and independent scored evaluation are later stages.
+Unknown economics remain unavailable. Experimental validity, creative approval and the
+full scored evaluator still require work.
+
+## Allocation diagnostics
+
+The budget module converts recognized request and approval terms into placement bounds,
+shared caps and fixed options. A missing scope cap adds no separate ceiling. An explicit zero
+closes that placement. Repeated deliveries require reconciliation before pooling.
+Financial results are provisional until creative, comparison and narrative review is complete.
+Deferred cases have no plan. A hold is an actual decision to spend zero.
+
+For ordinary divisible buys we assume historical outcomes per dollar continue within the
+authorized amount. Cost-efficiency and volume use supported outcome equivalents. Net value
+uses incremental contribution after media and applicable incentives. Fixed quotes with explicit
+instructions use whole outcomes rounded down. The independent checker replays source limits
+and searches for a better integer-cent solution under the compiled constraints. It raises on
+a failed check or a 50,000-node verification limit. It cannot prove an unparsed business rule.
+
+What-if budgets may reduce the original envelope. The one-event sensitivity test holds the
+denominator fixed. Both leave the original solution unchanged. Trace rational values use
+exact numerator/denominator strings and allocations use integer cents.
 
 The optional bounds and timing names in contract.py are local conventions where the guide
 specifies information without naming individual keys. All published sample fields are supported.

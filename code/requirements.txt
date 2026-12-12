@@ -1,1 +1,3 @@
-# Foundation uses only the Python 3.11+ standard library. Tested on 3.13.5.
+# Tested on CPython 3.13.5, Windows x64. HiGHS is bundled with SciPy.
+numpy==2.5.5
+scipy==1.18.1
