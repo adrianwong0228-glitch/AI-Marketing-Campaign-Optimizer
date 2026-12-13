@@ -1,11 +1,27 @@
 """Local constraint interpretation. Never change observations in the evidence API."""
 import re
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import asdict, replace
 from audit import audit_bounds, bounded_report
 from budget import build, finalize
 from metrics import pool_observations, reservation_value
-from optimization import cents
+from optimization import cents, solve
+from allocation_check import verify_allocation
+from placement import approvals
+
+
+def restrict(problem,keys):
+    options=tuple(o for o in problem.options if o.key in keys)
+    caps=tuple(replace(c,members=tuple(k for k in c.members if k in keys)) for c in problem.caps)
+    return replace(problem,options=options,caps=caps)
+
+
+def without_placement(problem,key):
+    """Reoptimize a loss of eligibility without modifying the actual booking."""
+    reduced=restrict(problem,{o.key for o in problem.options if o.key!=key})
+    alternative=solve(reduced)
+    verify_allocation(reduced,alternative)
+    return alternative
 
 
 def fmt(v):
@@ -129,18 +145,23 @@ def interpret(api,x,frames):
                 best=max(range(len(opts)),key=lambda i:opts[i].gain)
                 if values[best]==max(values)>0 and len({o.gain for o in opts})==len(opts):
                     flags.remove("confirm_block_projection_and_rounding")
-                    booking.problem=replace(p,options=tuple(opts))
+                    booking.problem=replace(restrict(p,{o.key for o in opts}),options=tuple(opts))
                     notes.extend(f"{o.key[1]} projected net USD {fmt(o.gain*price)}, whole outcomes USD {fmt(v)}."
                                  for o,v in zip(opts,values))
     if "creative_clearance" in flags:
-        allowed=clearance(req,data,frames)
-        if allowed and not data["limits"]:
+        signed=approvals(data,frames) if data["limits"] else []
+        allowed=clearance(req,data,frames) if not data["limits"] else {}
+        if signed or allowed:
             p=booking.problem
-            options=tuple(o for o in p.options if o.key[1] in allowed)
+            accepted={m.placement for m in signed}
+            options=tuple(o for o in p.options if o.key in accepted or o.key[1] in allowed)
             keys={o.key for o in options}
-            booking.problem=replace(p,options=options,caps=tuple(
-                replace(c,members=tuple(k for k in c.members if k in keys)) for c in p.caps))
-            notes.append("Literal placement terms matched "+str(allowed))
+            booking.problem=restrict(p,keys)
+            if allowed:
+                notes.append("Literal placement terms matched "+str(allowed))
+            for m in signed:
+                notes.append(f"{m.source} supports {m.placement[1]} on {m.delivery}. {m.observation}.")
+                booking.semantic_evidence.append(asdict(m))
             issues.append("verify literal placement match")
             flags.remove("creative_clearance")
     bounds=audit_bounds(req)
@@ -151,5 +172,5 @@ def interpret(api,x,frames):
         if sum(bounded_report(data,m) is not None for m in view.metrics)==1:
             flags.discard("bounded_audit")
     booking.unresolved=tuple(sorted(flags))
-    booking.semantic_evidence=[dict(local=n) for n in notes]
+    booking.semantic_evidence.extend(dict(local=n) for n in notes)
     return view,finalize(api,view,booking),ab,issues+sorted(flags),notes

@@ -40,7 +40,12 @@ def analyze_frame(frame):
     h,w = frame.shape[:2]
     center = frame[h//4:3*h//4, w//4:3*w//4]
     hsv = cv2.cvtColor(center, cv2.COLOR_BGR2HSV)
+    hue,sat,value=cv2.split(hsv)
+    def coverage(lo,hi):
+        return round(100*float(((hue>=lo)&(hue<=hi)&(sat>70)&(value>65)).mean()),2)
     return dict(width=w, height=h, brightness=int(hsv[:,:,2].mean()),
+                purple_pct=coverage(121,156), green_pct=coverage(34,86),
+                red_pct=coverage(0,9)+coverage(171,179),
                 dark_pct=round(100*float((hsv[:,:,2]<85).mean()),1),
                 light_pct=round(100*float((hsv[:,:,2]>200).mean()),1))
 
@@ -106,7 +111,7 @@ class Media:
                     segments = b["video_segment_metrics"]
                     bounds = [(r["segment_start_ms"],r["segment_end_ms"]) for r in segments]
                     sha = fingerprint(path)
-                    key = hashlib.sha256(str((sha,sorted(bounds),"local-v3")).encode()).hexdigest()
+                    key = hashlib.sha256(str((sha,sorted(bounds),"local-v4")).encode()).hexdigest()
                     target = self.cache / (key+".json")
                     if target.exists():
                         rows = json.loads(target.read_text(encoding="utf8"))
@@ -116,9 +121,8 @@ class Media:
                         rows = pending[target] = []
                         for info, frame in decode(path, segments):
                             meta = dict(info, **analyze_frame(frame), sha256=sha, ocr=None)
-                            if max(frame.shape[:2]) > 1400:
-                                scale = 1400/max(frame.shape[:2])
-                                frame = cv2.resize(frame, None, fx=scale, fy=scale)
+                            scale=min(3,1400/max(frame.shape[:2]))
+                            frame=cv2.resize(frame,None,fx=scale,fy=scale,interpolation=cv2.INTER_CUBIC)
                             cv2.imencode(".png", frame)[1].tofile(str(Path(tmp)/f"{len(entries)}.png"))
                             rows.append(meta)
                             entries.append(meta)
@@ -127,5 +131,7 @@ class Media:
                 _ocr(tmp, entries)
             for target, rows in pending.items():
                 if rows and all(f["ocr"] is not None for f in rows):
-                    target.write_text(json.dumps(rows), encoding="utf8")
+                    with tempfile.NamedTemporaryFile(dir=self.cache,delete=False,mode="w",encoding="utf8") as tmp:
+                        json.dump(rows,tmp)
+                    Path(tmp.name).replace(target)
         return {did: [dict(f, card=i) for i,rows in cards for f in rows] for did,cards in index.items()}

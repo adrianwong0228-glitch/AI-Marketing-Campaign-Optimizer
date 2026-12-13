@@ -1,5 +1,24 @@
 # Campaign decision agent
 
+## v0.4 local verification
+
+Resolve supported signed terms within the eligible scope and require agreement
+between variant sign-offs. Keep numeric limits and capacity checks in the
+existing optimizer. A single unambiguous match can enter that optimizer.
+Language detection uses script and word heuristics. OCR is sampled and cannot
+establish absence. Flag these matches for human or permitted semantic review.
+No external inference is enabled. The two-attempt limit applies to targeted
+local repairs. Unsupported business or visual judgments remain open.
+
+For each funded placement that would cross its limit after one adverse
+numerator change, solve again without that placement. Retain shared caps,
+check the alternative against source limits and record it separately.
+Only the original objective determines today's allocation.
+
+The batch runner accepts a checkpoint only when the stored decision matches
+the final evaluation event for the current run. The digest detects accidental
+corruption. It does not authenticate an untrusted cache.
+
 ## Approved decisions
 
 The project aims to compete well, teach practical AI agent development and provide a reproducible portfolio example. A reader should be able to follow a decision from client request through dated evidence, arithmetic, constraints and review.

@@ -9,7 +9,7 @@ from contract import HEADER, decode, decision_metric
 from experiment import creative
 from media import Media
 from optimization import cents
-from reasoning import fmt, interpret, summary
+from reasoning import fmt, interpret, summary, without_placement
 from verify import verify, source_db
 
 
@@ -61,7 +61,7 @@ def metrics_for_output(x):
     return [decision_metric(x.evidence["request"],m) for m in x.metrics if m.scope_id in eligible]
 
 
-def evaluate(plan,x,view,booking,db,issues):
+def evaluate(plan,x,view,booking,db,issues,frames=None):
     verify(x,db)
     r=x.evidence["request"]
     checked=decode(encode(plan))
@@ -78,6 +78,33 @@ def evaluate(plan,x,view,booking,db,issues):
         raise ValueError("decision mismatch")
     refs={a["source_id"] for a in checked["evidence_refs_json"]}
     required={s for m in x.metrics for s in m.sources}
+    required.update(l["limit_id"] for l in x.evidence["limits"])
+    known=set(required)
+    for bundle in x.evidence["deliveries"]+x.evidence["peers"]:
+        known.add(bundle["ad"]["ad_id"])
+        for table,field in (("outcome_reports","report_id"),("secondary_reports","report_id"),
+                            ("ab_tests","comparison_id"),("video_segment_metrics","segment_report_id")):
+            known.update(item[field] for item in bundle[table])
+    known.update(s["scope_id"] for s in x.evidence["scopes"])
+    if refs-known:
+        raise ValueError("unknown evidence reference")
+    authorized=set()
+    for item in booking.semantic_evidence:
+        if "placement" not in item:
+            continue
+        key=item["placement"]
+        bundle=next(b for b in x.evidence["deliveries"] if b["delivery"]["delivery_id"]==item["delivery"])
+        if key!=(bundle["delivery"]["scope_id"],bundle["ad"]["ad_id"]) or not any(
+                l["limit_id"]==item["source"] and (l["scope_id"],l["ad_id"])==key
+                and item["rule"] in l["reason"].lower() for l in x.evidence["limits"]):
+            raise ValueError("placement attribution")
+        if ", OCR " in item["observation"]:
+            quote=item["observation"].split(", OCR ",1)[1]
+            if not any(quote==" ".join((f["ocr"] or "").lower().split()) for f in (frames or {}).get(item["delivery"],[])):
+                raise ValueError("unverified OCR quote")
+        authorized.add(key)
+    if authorized and not amounts.keys()<=authorized:
+        raise ValueError("placement not authorized")
     if required-refs:
         raise ValueError("missing sources "+str(sorted(required-refs)))
     arms={}
@@ -86,8 +113,17 @@ def evaluate(plan,x,view,booking,db,issues):
             arms.setdefault(item["comparison_id"],set()).add(item["arm_id"])
     observed={}
     review=list(issues)
+    for change in checked["creative_recommendations_json"]:
+        if change.get("source_id") and change["source_id"] not in refs:
+            raise ValueError("unsupported creative source")
+        if "approved cue" in r.question.lower() and change["ad_variant_id"] not in {ad for _,ad in amounts}:
+            raise ValueError("unsupported test base")
     for c in checked["comparisons_json"]:
         if c["status"]=="analyzed":
+            deliveries={a["delivery_id"] for b in x.evidence["deliveries"] for a in b["ab_tests"]
+                        if a["comparison_id"]==c["comparison_id"]}
+            if not deliveries or any(d not in c["finding"] for d in deliveries):
+                raise ValueError("incomplete assignment evidence")
             observed[c["comparison_id"]]=set(c["arms"])
             if not c["varied"] or not c["held_fixed"]:
                 review.append("comparison design missing")
@@ -118,8 +154,9 @@ def correct(plan,x,booking,trace,check):
                 raise
             action=str(exc)
             if action.startswith("missing sources"):
+                cited={ref["source_id"] for ref in plan["evidence_refs_json"]}
                 plan["evidence_refs_json"].extend(dict(source_id=k,detail=v) for k,v in evidence(x,booking)
-                                                if k in action)
+                                                if k not in cited)
             elif action=="historical output mismatch":
                 r=x.evidence["request"]
                 plan["decision_metrics_json"]=metrics_for_output(x)
@@ -173,6 +210,17 @@ class DecisionAPI:
                 reasons.append(summary(r,metric)+".")
                 if check.delivery_id in b.sensitivity:
                     risk=b.sensitivity[check.delivery_id]
+                    if not risk.hypothetical_pass:
+                        alt=without_placement(b.problem,check.placement)
+                        verify_source_limits(view,alt)
+                        trace.record(key,"hypothetical_limit_breach",source=risk.source_id,
+                                     delta=risk.delta,excluded=check.placement,algorithm=alt.algorithm,
+                                     objective=alt.value,remaining_cents=alt.remaining,
+                                     amounts=[(*k,v) for k,v in alt.amounts.items()])
+                        if re.search("stress|what if|sensitivity|headroom",r.question,re.I):
+                            fallback=", ".join(f"{a}/{s} USD {v/100:g}" for (s,a),v in alt.amounts.items())
+                            reasons.append(f"If {ad} loses eligibility, {fallback or 'hold all funds'}, "
+                                           f"leaving USD {alt.remaining/100:g}.")
                     reasons.append(f"At fixed denominator, {risk.delta:+d} changes the rate to "
                                    f"{fmt(risk.hypothetical_rate)}% ({'pass' if risk.hypothetical_pass else 'fail'}).")
         for o in b.problem.options:
@@ -190,7 +238,7 @@ class DecisionAPI:
                   evidence_refs_json=[dict(source_id=k,detail=v) for k,v in dict.fromkeys(refs)],
                   rationale=" ".join(reasons+notes+[extra]).strip())
         with source_db(api) as db:
-            review=correct(plan,x,b,trace,lambda:evaluate(plan,x,view,b,db,issues+flags))
+            review=correct(plan,x,b,trace,lambda:evaluate(plan,x,view,b,db,issues+flags,frames))
         verdict="REVIEW" if review else "PASS_LOCAL"
         trace.record(key,"evaluation",verdict=verdict,issues=review,semantic_model="disabled",plan=plan)
         return dict(row=encode(plan),verdict=verdict,issues=review,trace=stream.getvalue(),calls=0,input_tokens=0,output_tokens=0)

@@ -1,4 +1,4 @@
-# Semantic integration v0.3 · private source backup
+# Local verification v0.4 · private source backup
 
 This is a standalone snapshot of the participant-authored implementation. There is no input archive or competition Git history here. The full coverage command and dataset integration tests described below require the authorized inputs in the original development checkout. Run the synthetic tests here from code/tests with the parent code directory on PYTHONPATH. The two synthetic revision descriptions in test_foundation.py are paraphrased for this backup. Short parser strings and schema names remain part of the implementation.
 
@@ -6,14 +6,26 @@ This is a standalone snapshot of the participant-authored implementation. There 
 
 1. Keep the original development checkout authoritative. Finish its tests there and append the development log there only. Record the milestone and test results without including private data in this repository.
 2. In this backup check git status --short and git remote -v. Stop on uncommitted work or an unexpected destination. Work on a new local branch from the last reviewed backup commit. Never merge the competition repository, add it as a remote or copy its .git directory.
-3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/ocr.ps1, code/{allocation_check,api,archive,audit,batch,budget,codex_runtime,contract,diagnostics,experiment,eligibility,main,media,metrics,optimization,pilot,production,reasoning,semantic,semantic_demo,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_pilot,test_production,test_semantic,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
+3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/ocr.ps1, code/{allocation_check,api,archive,audit,batch,budget,codex_runtime,contract,diagnostics,experiment,eligibility,main,media,metrics,optimization,pilot,placement,production,reasoning,semantic,semantic_demo,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_pilot,test_placement,test_production,test_semantic,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
 4. Reject symlinks, credentials, raw data, worked answers, transcripts, traces, generated plans, caches and archives. Check code, tests, comments, docs and Git author metadata for private material. Recheck contest rules and repository access before any external transfer.
 5. Run the synthetic tests locally. Use git add -- followed by the exact reviewed paths. Inspect git diff --cached --stat, git diff --cached, git diff --cached --check and git status --short. Confirm every staged change belongs in the milestone. Commit locally and verify git ls-tree -r --name-only HEAD and git log -1.
 6. Keep the commit local until the owner explicitly approves a push. First verify repository privacy, collaborators and remote history. If the remote has independent commits, stop and review the difference. Never force-push or assume that a private backup authorizes public distribution.
 
 ---
 
-# Campaign decision agent v0.3
+# Campaign decision agent v0.4
+
+The offline pipeline now checks supported signed placement conditions against
+delivered copy, CTA, individual gallery cards and served video windows. The
+evaluator checks source membership, assignment coverage and supporting OCR.
+Unresolved visual gates keep the spend on hold. A local review verdict can
+also accompany a computed allocation. Check both the verdict and the unresolved
+field in the allocation trace when counting deferred requests.
+
+The deferred command also screens the other requests for semantic topics.
+Resume checks the checkpoint digest, case, revision, plan and verdict against
+the trace. A damaged checkpoint causes a fresh local decision. After an OCR
+environment change, use a new media cache and run with --fresh.
 
 ## Local decision pipeline
 

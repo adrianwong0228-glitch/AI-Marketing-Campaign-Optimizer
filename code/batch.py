@@ -36,6 +36,33 @@ def allocation(row):
     return sorted((a["scope"]["scope_id"],a["ad_variant_id"],a["allocation_usd"]) for a in p["allocations_json"]),p["unallocated_budget_usd"]
 
 
+def restore(path,key,rev):
+    """Corrupt or stale checkpoints are misses. A valid CSV alone is insufficient."""
+    try:
+        envelope=json.loads(path.read_text(encoding="utf8"))
+        payload=envelope["payload"]
+        if hashlib.sha256(payload.encode()).hexdigest()!=envelope["sha256"]:
+            return None
+        result=json.loads(payload)
+        plan=decode(result["row"])
+        events=[json.loads(line) for line in result["trace"].splitlines()]
+        if not events or any(e["run_id"]!=rev or e["case_id"]!=key for e in events):
+            return None
+        final=events[-1]
+        if (final["step"]!="evaluation" or final["data"]["plan"]!=plan or plan["case_id"]!=key
+                or final["data"]["verdict"]!=result["verdict"] or final["data"]["issues"]!=result["issues"]
+                or any(result[k]!=0 for k in ("calls","input_tokens","output_tokens"))):
+            return None
+        return result
+    except (OSError,TypeError,ValueError,KeyError,AttributeError):
+        return None
+
+
+def checkpoint(path,result):
+    payload=json.dumps(result,allow_nan=False)
+    atomic(path,json.dumps(dict(payload=payload,sha256=hashlib.sha256(payload.encode()).hexdigest())))
+
+
 def run(mode,resume=True):
     archive=Archive(sample=mode=="samples")
     api=DecisionAPI(archive)
@@ -60,12 +87,12 @@ def run(mode,resume=True):
     for key in ids:
         path=folder/(hashlib.sha256(key.encode()).hexdigest()+".json")
         try:
-            if resume and path.is_file():
-                result=json.loads(path.read_text(encoding="utf8"))
+            result=restore(path,key,rev) if resume and path.is_file() else None
+            if result is not None:
                 hits+=1
             else:
                 result=api.decide(key,rev)
-                atomic(path,json.dumps(result,allow_nan=False))
+                checkpoint(path,result)
             if decode(result["row"])["case_id"]!=key:
                 raise ValueError("wrong checkpoint")
             results.append(result)
