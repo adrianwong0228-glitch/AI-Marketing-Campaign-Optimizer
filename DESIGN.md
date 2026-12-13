@@ -1,5 +1,23 @@
 # Campaign decision agent
 
+## Baseline comparison policy
+
+Retain the original decision CSV, raw evaluation, trace, usage report and
+checksums before changing allocation logic. Audit the serialized plans
+against the source database and replay constraints from recorded media
+observations. This checks consistency without independently interpreting
+the pixels. Report evidence, reasoning and decision checks separately.
+An explicit missing deliverable fails the reasoning check even when
+holding funds is prudent. Other unresolved flags prevent a local pass.
+
+The priority cohort contains 78 cases requiring review, including all
+45 blocked creative decisions. Of those 45, 20 also omit a requested test.
+Address these first, preserving clearance constraints. Next check the
+remaining 33 priority decisions and the other semantic triggers. Separate
+booking prices from experiment fees, verify priced proposals and test
+assignment validity. Compare reasons and amounts alongside pass counts
+so relaxing review triggers alone cannot be mistaken for better decisions.
+
 ## v0.4 local verification
 
 Resolve supported signed terms within the eligible scope and require agreement
