@@ -1,3 +1,4 @@
 # Tested on CPython 3.13.5, Windows x64. HiGHS is bundled with SciPy.
 numpy==2.5.5
 scipy==1.18.1
+opencv-python-headless==5.1.0.95

@@ -6,7 +6,7 @@ This is a standalone snapshot of the participant-authored implementation. There 
 
 1. Keep the original development checkout authoritative. Finish its tests there and append the development log there only. Record the milestone and test results without including private data in this repository.
 2. In this backup check git status --short and git remote -v. Stop on uncommitted work or an unexpected destination. Work on a new local branch from the last reviewed backup commit. Never merge the competition repository, add it as a remote or copy its .git directory.
-3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/{allocation_check,api,archive,budget,codex_runtime,contract,diagnostics,eligibility,main,metrics,optimization,pilot,semantic,semantic_demo,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_pilot,test_semantic,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
+3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/ocr.ps1, code/{allocation_check,api,archive,audit,batch,budget,codex_runtime,contract,diagnostics,experiment,eligibility,main,media,metrics,optimization,pilot,production,reasoning,semantic,semantic_demo,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_pilot,test_production,test_semantic,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
 4. Reject symlinks, credentials, raw data, worked answers, transcripts, traces, generated plans, caches and archives. Check code, tests, comments, docs and Git author metadata for private material. Recheck contest rules and repository access before any external transfer.
 5. Run the synthetic tests locally. Use git add -- followed by the exact reviewed paths. Inspect git diff --cached --stat, git diff --cached, git diff --cached --check and git status --short. Confirm every staged change belongs in the milestone. Commit locally and verify git ls-tree -r --name-only HEAD and git log -1.
 6. Keep the commit local until the owner explicitly approves a push. First verify repository privacy, collaborators and remote history. If the remote has independent commits, stop and review the difference. Never force-push or assume that a private backup authorizes public distribution.
@@ -14,6 +14,42 @@ This is a standalone snapshot of the participant-authored implementation. There 
 ---
 
 # Campaign decision agent v0.3
+
+## Local decision pipeline
+
+Use CPython 3.13 on Windows x64 with Windows PowerShell and the installed English
+Windows OCR language pack. From the original checkout root with authorized inputs under dataset/ run
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python -m pip install -r code/requirements.txt
+.\.venv\Scripts\python -m unittest discover -s code/tests
+.\.venv\Scripts\python code/batch.py samples
+.\.venv\Scripts\python code/batch.py deferred
+```
+
+The samples command reads the reference CSV only after generating plans. Deferred
+mode selects previously unsupported mathematical inputs using the baseline builder
+and screens the rest for semantic topics. Both write only under code/cache/runs/.
+Use this separate command for a full scored run when ready
+
+```powershell
+.\.venv\Scripts\python code/batch.py scored
+```
+
+The runner calls production.DecisionAPI.decide for each request. It resumes by
+default using input and source fingerprints. Use --fresh to bypass decision
+checkpoints. Media observations use a separate content and time-window cache.
+OCR and video decoding can vary across Windows versions. If OCR is unavailable,
+unreadable text cannot verify a claim. The runner never calls an external model.
+
+Scored mode writes output.csv at the checkout root, code/traces/decisions.jsonl
+and both reports under code/evaluation/. Hard failures are recorded under the run
+directory and prevent a new export. REVIEW rows are drafts and can contain an
+unallocated balance because a gate remains unresolved. Inspect these before use.
+PASS_LOCAL covers structured evidence, arithmetic and contract checks only.
+The current local rules cannot certify visual identity, full intent or every
+creative recommendation. Keep caches and development traces out of distribution.
 
 ## Selective Codex integration
 

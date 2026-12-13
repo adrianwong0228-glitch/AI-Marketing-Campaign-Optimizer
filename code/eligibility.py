@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from api import Analysis
+from audit import bounded_report
 from metrics import resolve
 
 
@@ -23,7 +24,7 @@ def _money(value):
     return None if value is None else Fraction(str(value))
 
 
-def screen(analysis: Analysis) -> list[Screening]:
+def screen(analysis: Analysis, *, allow_bounds=False) -> list[Screening]:
     """Keep each delivery separate. Upper bounds on shared money must never be added."""
     data = analysis.evidence
     req = data["request"]
@@ -66,7 +67,11 @@ def screen(analysis: Analysis) -> list[Screening]:
         if m.meets_limit is False:
             blockers.append("secondary_failed")
         elif m.meets_limit is None:
-            blockers.append("secondary_" + m.secondary_report.status)
+            bounds=bounded_report(data,m) if allow_bounds else None
+            if bounds and 100*bounds[1]<=bounds[2]*req.secondary_limit_pct:
+                review.append("explicit_worst_case_authorization")
+            else:
+                blockers.append("secondary_" + m.secondary_report.status)
         if "require zero live-mode misroutes" in req.question.lower():
             audit = resolve(replace(req, secondary_metric="live_mode_misrouting_rate"),
                             bundles[m.delivery_id]["secondary_reports"], m.delivery_id, secondary=True)

@@ -38,7 +38,7 @@ def shared_terms(req):
     return groups[0], amounts.pop(), latest
 
 
-def build(analysis):
+def build(analysis, *, allow_bounds=False):
     data = analysis.evidence
     req = data["request"]
     text = req.question.lower()
@@ -83,7 +83,7 @@ def build(analysis):
         flags.add(str(exc))
         shared = None
 
-    for check, m in zip(screen(analysis), analysis.metrics, strict=True):
+    for check, m in zip(screen(analysis,allow_bounds=allow_bounds), analysis.metrics, strict=True):
         key = check.placement
         limit = limits.get(key)
         reason = (limit["reason"] or "").lower() if limit else ""

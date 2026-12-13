@@ -1,6 +1,7 @@
 """Integer feasibility and exact optimality checks independent of the HiGHS model."""
 from fractions import Fraction
 from optimization import Plan, Problem
+from audit import bounded_report
 
 
 def verify_source_limits(analysis, plan: Plan):
@@ -22,10 +23,12 @@ def verify_source_limits(analysis, plan: Plan):
         if scope not in scopes or len(records) != 1:
             raise ValueError("Unresolved placement evidence")
         m = records[0]
-        if m.outcome_report.status != "confirmed" or m.secondary_report.status != "confirmed":
+        bounds=bounded_report(data,m) if m.secondary_report.status!="confirmed" else None
+        if m.outcome_report.status != "confirmed" or (m.secondary_report.status != "confirmed" and not bounds):
             raise ValueError("Unsettled evidence")
         quality = m.secondary_report.row
-        difference = 100 * quality["numerator"] - quality["denominator"] * req.secondary_limit_pct
+        numerator=bounds[1] if bounds else quality["numerator"]
+        difference = 100 * numerator - quality["denominator"] * req.secondary_limit_pct
         if (difference if req.secondary_operator == "<=" else -difference) > 0:
             raise ValueError("Protected metric violation")
         versions = [r for r in data["limit_history"] if (r["scope_id"], r["ad_id"]) == (scope, ad)

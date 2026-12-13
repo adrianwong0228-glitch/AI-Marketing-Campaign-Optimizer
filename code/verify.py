@@ -112,7 +112,11 @@ def verify(analysis: Analysis, db: sqlite3.Connection):
         _require((rate, passed) == (result.secondary, result.meets_limit), did, "secondary mismatch")
 
 
-def verify_all(api):
+from contextlib import contextmanager
+
+
+@contextmanager
+def source_db(api):
     tables = ("case_scopes", "delivery_report", "ads", "ad_limits", "outcome_reports", "secondary_reports")
     with closing(sqlite3.connect(":memory:", uri=True)) as db:
         db.row_factory = sqlite3.Row
@@ -120,6 +124,11 @@ def verify_all(api):
             path = api.archive.root / (name + ".sqlite")
             db.execute(f"ATTACH DATABASE ? AS input{i}", (path.resolve().as_uri() + "?mode=ro",))
         db.execute("PRAGMA query_only=ON")
+        yield db
+
+
+def verify_all(api):
+    with source_db(api) as db:
         count = 0
         for key in api.archive.requests:
             verify(api.analyze(key), db)

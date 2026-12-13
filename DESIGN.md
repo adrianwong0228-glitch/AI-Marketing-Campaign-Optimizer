@@ -64,4 +64,27 @@ model and capture its actual ID, then test reproducibility and quota use on repr
 
 The local implementation covers retrieval, report selection, metrics, provenance, financial allocation and diagnostic verification. Scenario calculations are isolated from historical evidence. Semantic routing and blind review have run on synthetic fixtures. Automated model retries and full scored evaluation remain future work.
 
-Before enabling a provider, confirm competition permission, data-handling terms, availability and free limits with the participant. Keep competition material local until then. Agree on any change to tie preferences and on a retry budget before adding automatic correction. Keep challenge data, private traces and credentials out of portfolio publication. The supplied checkout contains tracked data, so review distribution rights before public release.
+Before enabling a provider, confirm competition permission, data handling, availability and free limits. Keep competition material local until then. Keep challenge data, private traces and credentials out of portfolio publication.
+
+## Offline decision milestone
+
+The approved design uses adaptive semantic verification, selective cached media
+analysis and at most two targeted corrections. Subscription Codex remains the
+preferred experimental provider. The production runtime enforces RM0 by keeping
+external inference disabled. Local semantic triggers route uncertain cases to
+review. They cannot substitute for independent model judgment.
+
+The evidence API retains original observations. The decision layer pools compatible
+settled cohorts only with explicit assignment support. It excludes ambiguous
+multi-delivery arms and records why. Explicit bounded audits use the adverse endpoint
+for authorization while the measured field stays pending. A fixed-block choice
+requires agreement under continuous and whole-outcome forecasts. Unresolved
+clearance prevents a purchase. Selective OCR preserves card order and original
+frame timestamps. It cannot establish visual absence or certify a product or scene.
+
+Experiment quotes apply to the post-rollout balance. Enrollment, delivery days,
+reporting lag and a separate readout deadline govern supported timed slots.
+Risk sensitivity and the reduced-budget scenario never override the objective.
+Independent SQL verification and exact allocation checks precede export. Only
+recoverable citation, metric and balance errors receive local retries. Semantic
+uncertainty remains visible in the verdict. No automated external retry is enabled.
