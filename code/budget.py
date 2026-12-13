@@ -1,7 +1,7 @@
 """Translate supported booking terms into an allocation problem. Defer ambiguous decisions."""
 import re
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 
 from allocation_check import verify_allocation, verify_source_limits
@@ -19,6 +19,7 @@ class Booking:
     follow_up: tuple[str, ...]
     sensitivity: dict
     plan: Plan | None = None
+    semantic_evidence: list[dict] = field(default_factory=list)
 
 
 def shared_terms(req):
@@ -169,7 +170,12 @@ def build(analysis):
 
 def optimize(api: EvidenceAPI, case_id: str) -> Booking:
     analysis = api.analyze(case_id)
-    booking = build(analysis)
+    return finalize(api, analysis, build(analysis))
+
+
+def finalize(api, analysis, booking):
+    """Run the same solver and independent checks after any reviewed eligibility changes."""
+    case_id = analysis.evidence["request"].case_id
     nodes = 0
     if not booking.unresolved:
         booking.plan = solve(booking.problem)
@@ -186,6 +192,7 @@ def optimize(api: EvidenceAPI, case_id: str) -> Booking:
                          constraints=asdict(booking.problem), evidence=[asdict(x) for x in booking.checks],
                          sensitivity={k: asdict(v) for k, v in booking.sensitivity.items()},
                          unresolved=booking.unresolved, follow_up=booking.follow_up,
+                         semantic_evidence=booking.semantic_evidence,
                          verification_nodes=nodes, source_limits_checked=plan is not None,
                          remaining_cents=plan.remaining if plan else None,
                          allocations=[(*key, amount) for key, amount in plan.amounts.items()] if plan else [])

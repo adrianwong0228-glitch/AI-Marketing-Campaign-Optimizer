@@ -1,4 +1,4 @@
-# Adaptive optimization v0.2 · private source backup
+# Semantic integration v0.3 · private source backup
 
 This is a standalone snapshot of the participant-authored implementation. There is no input archive or competition Git history here. The full coverage command and dataset integration tests described below require the authorized inputs in the original development checkout. Run the synthetic tests here from code/tests with the parent code directory on PYTHONPATH. The two synthetic revision descriptions in test_foundation.py are paraphrased for this backup. Short parser strings and schema names remain part of the implementation.
 
@@ -6,14 +6,58 @@ This is a standalone snapshot of the participant-authored implementation. There 
 
 1. Keep the original development checkout authoritative. Finish its tests there and append the development log there only. Record the milestone and test results without including private data in this repository.
 2. In this backup check git status --short and git remote -v. Stop on uncommitted work or an unexpected destination. Work on a new local branch from the last reviewed backup commit. Never merge the competition repository, add it as a remote or copy its .git directory.
-3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/{allocation_check,api,archive,budget,contract,diagnostics,eligibility,main,metrics,optimization,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
+3. Review the current approved paths with git ls-files. Copy only reviewed source files from the development checkout by exact relative path. This snapshot contains .gitignore, code/requirements.txt, code/{allocation_check,api,archive,budget,codex_runtime,contract,diagnostics,eligibility,main,metrics,optimization,pilot,semantic,semantic_demo,verify}.py and code/tests/{test_eligibility,test_foundation,test_optimization,test_pilot,test_semantic,test_verification}.py. Map code/DESIGN.md and code/README.md to the repository root. Preserve this section and the synthetic fixture edits when updating. Review new paths, renames and deletions individually. Never mirror the entire folder.
 4. Reject symlinks, credentials, raw data, worked answers, transcripts, traces, generated plans, caches and archives. Check code, tests, comments, docs and Git author metadata for private material. Recheck contest rules and repository access before any external transfer.
 5. Run the synthetic tests locally. Use git add -- followed by the exact reviewed paths. Inspect git diff --cached --stat, git diff --cached, git diff --cached --check and git status --short. Confirm every staged change belongs in the milestone. Commit locally and verify git ls-tree -r --name-only HEAD and git log -1.
 6. Keep the commit local until the owner explicitly approves a push. First verify repository privacy, collaborators and remote history. If the remote has independent commits, stop and review the difference. Never force-push or assume that a private backup authorizes public distribution.
 
 ---
 
-# Campaign decision agent v0.2
+# Campaign decision agent v0.3
+
+## Selective Codex integration
+
+From the checkout root, use the virtual environment below. The following command replays
+two synthetic placements from private cache, or returns deferred results on a cache miss.
+
+```powershell
+.\.venv\Scripts\python -B code/semantic_demo.py
+```
+
+Only the optional --live flag on this synthetic demo approves its exact evidence packet.
+It uses the existing ChatGPT login and requests gpt-6.3-astra. Disable paid overages before
+any use. No competition batch is enabled by this command. The private cache is excluded
+from Git and cannot guarantee identical results on another machine.
+
+Use semantic.optimize_batch(api, keys, session) for 1–3 requests. The default Session()
+permits only cache replay. Live access requires the reviewed packet digest. Every batch
+supports up to six candidates, 16 KB of serialized text and 6 MB of JPEG/PNG inputs.
+The semantic session allows two live calls, rechecks both quota meters before each call
+and blocks at 80% usage or unknown quota, credits or unlimited billing. A 30,000-token
+preflight threshold blocks subsequent calls after that much consumption. It cannot cap
+one in-flight answer. Use one Session across batches. No automatic retries.
+
+Pass the same api.Trace to Session(trace=...) and EvidenceAPI for a combined JSONL log.
+Session.journal separates new usage from cache hits. Cached input and reasoning tokens
+are subsets of input and output. Missing usage is unknown and stops the session.
+Returned bookings carry semantic_evidence, unresolved flags and the ordinary financial plan.
+Two blind model passes adjudicate simple placement eligibility, not full plan correctness.
+
+## Optional subscription pilot
+
+Run `python code/pilot.py` for local cache replay. Cache misses stop by default.
+`python code/pilot.py --live` allows one Codex CLI call on a miss. Only run with included
+ChatGPT usage, paid overages disabled, and permission for the transformed inputs.
+CLI 0.177.3 was tested on Windows. The adapter checks ChatGPT login and usage windows,
+removes API key variables, ignores user model configuration, requests read-only ephemeral
+execution in an empty temporary folder and rejects tool actions in the result.
+Quota checks are safeguards, not a billing guarantee. No credentials are packaged.
+
+The cache key includes CLI version, invocation flags, schema, prompt and synthetic image.
+The model is the CLI default and can change. Replay preserves original call telemetry.
+Count only new_calls and new_tokens for incremental consumption. The ignored cache is
+private. A fresh checkout needs its own authorization for a live run.
+This pilot measures selected allocation and interpretation fields, not complete scored plans.
 
 See [DESIGN.md](DESIGN.md) for approved decisions, planned features and open choices.
 
