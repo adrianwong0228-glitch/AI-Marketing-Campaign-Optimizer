@@ -8,6 +8,8 @@ from metrics import pool_observations, reservation_value
 from optimization import cents, solve
 from allocation_check import verify_allocation
 from placement import approvals
+from packages import compile_menu
+from comparison_evidence import pooling_supported
 
 
 def restrict(problem,keys):
@@ -63,7 +65,7 @@ def comparisons(x):
                     selected.pop(m.delivery_id,None)
                 try:
                     valid = (len({(m.ad_id,m.scope_id) for m in ms})==1 and
-                             bool(re.search("disjoint subjects|roster passed deduplication", notes)))
+                             pooling_supported([r for r,m in records]))
                     values = pool_observations(req,ms,independent=valid)
                 except ValueError:
                     findings.append(label+"not pooled. "+notes+" "+" / ".join(summary(req,m) for m in ms))
@@ -132,6 +134,11 @@ def interpret(api,x,frames):
     booking=build(view, allow_bounds=True)
     flags=set(booking.unresolved)
     notes=[]
+    if "fixed booking options" in req.question.lower():
+        try:
+            notes.append(compile_menu(data,booking))
+        except (ValueError,KeyError):
+            flags.add("unresolved fixed menu")
     if ab and not any(i.startswith("incomplete") for i in issues):
         flags.discard("multi_delivery_arm")
     if "confirm_block_projection_and_rounding" in flags:

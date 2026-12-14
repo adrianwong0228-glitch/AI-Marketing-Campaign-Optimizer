@@ -2,10 +2,29 @@
 import re
 from datetime import datetime, timedelta
 from math import ceil
+from decimal import Decimal
+from creative_grounding import cue_match, grounded_edit, brief_focus
+
+
+def zero_gate(x):
+    """A conditional test needs the requested client's own eligible cohort."""
+    data=x.evidence
+    target=re.search(r"test for (ad_\d+) only if .*settled count of zero",data["request"].question,re.I)
+    if not target:
+        return None
+    scopes={s["scope_id"] for s in data["scopes"] if s["eligible"]}
+    matches=[m for m in x.metrics if m.ad_id==target[1] and m.scope_id in scopes]
+    if len(matches)!=1:
+        return False,None,"Ambiguous cohort. Do not launch a follow-up."
+    m=matches[0]
+    ok=m.outcomes==0 and m.outcome_report.status=="confirmed"
+    reason="confirmed zero supports a future test" if ok else "no confirmed zero. Hold the test pending a qualifying report"
+    return ok,m.delivery_id,f"{m.ad_id} on {m.delivery_id}, {reason}."
 
 
 def schedule(req, limits, balance):
     text=req.question+" "+" ".join(dict.fromkeys(l["reason"] or "" for l in limits))
+    text=re.sub(r"\bnot a per-arm test fee\b","",text,flags=re.I)
     dates=r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
     def day(s):
         if s[0].isdigit():
@@ -28,7 +47,8 @@ def schedule(req, limits, balance):
         feasible=fields["fits_budget"]
         note=f"{name} costs USD {cost} against {balance:g} left (margin {balance-cost:+g}"
         if price:
-            note+=f", affordable media per arm {max(0,balance-fee)/2:g} after {fee} setup"
+            affordable=max(0,int(Decimal(str(balance))*100)-fee*100)//2
+            note+=f", affordable media per arm {affordable/100:.2f} after {fee} setup"
         note+=")."
         if start:
             size=re.search(r"(?:book|takes|needs) (\d+)",terms)
@@ -53,6 +73,18 @@ def schedule(req, limits, balance):
     return selected," ".join(c[2] for c in candidates)+(f" Select {choice.split()[0]}." if ok else " Do not launch."),[]
 
 
+def draft_edit(idea):
+    """Translate the stated hypothesis into one manipulation without asserting its effect."""
+    text=idea.lower()
+    if "before" in text or "earlier" in text or "when should" in text or "first" in text and "name first" in text:
+        return "cue timing","Move only the named cue to the opening, retaining its wording and duration."
+    if "first shot" in text or "isolated" in text:
+        return "opening composition","Replace only the opening shot with the requested isolated view. Retain the use case and duration."
+    if "examples" in text:
+        return "example","Replace one general example with an audience-specific example of the same length."
+    return "lead sentence","Replace only the lead sentence with a direct description of the requested eligibility or benefit cue."
+
+
 def creative(x,frames,buy,balance):
     data=x.evidence
     req=data["request"]
@@ -60,12 +92,31 @@ def creative(x,frames,buy,balance):
     changes,tests,refs,issues=[],[],[],[]
     design,notes,flags=schedule(req,data["limits"],balance)
     issues.extend(flags)
-    proposals=bool(design or re.search(r"propos|experiment|follow-up|future test|testable|a/b test|design a test|controlled test",q))
+    gate=zero_gate(x)
+    proposals=bool(design or gate or re.search(r"\bpropose\b|(?:design|plan|reserve) an experiment|follow-up (?:a/b )?test|future test|testable|a/b test|design a test|controlled test|recommend a comparison|next test inside",q))
+    if gate and not gate[0]:
+        return [],[],[],issues,gate[2]
     bundles=data["deliveries"]
     eligible={s["scope_id"] for s in data["scopes"] if s["eligible"]}
     candidates=[b for b in bundles if b["delivery"]["scope_id"] in eligible]
     base=next((b for b in candidates if (b["delivery"]["scope_id"],b["ad"]["ad_id"]) in buy),
-              (candidates or bundles)[0])
+              candidates[0] if candidates else None)
+    if base is None:
+        notes += " No eligible creative to launch. No spend or launch before placement sign-off."
+        if not proposals:
+            return [],[],[],issues,notes
+        # A requested future test can still be described conditionally without
+        # using an ineligible ad as an approved control or spending rollout funds.
+        controls=["audience","placement","CTA","offer","budget","measurement window",
+                  "approved cue","destination","creative asset","language"]
+        direction="lower" if req.objective=="cost_per_outcome" else "higher"
+        edit="Compare the first sentence with one approved benefit-focused alternative; retain all other copy."
+        rule=(f"Randomize disjoint eligible subjects equally after eligibility and asset approval. Switch only after settlement "
+              f"of both arms with strictly {direction} {req.objective} for {req.success_event} and "
+              f"{req.secondary_metric} {req.secondary_operator} {float(req.secondary_limit_pct):g}%. "
+              "Keep control on a tie. Confirm both-arm cost and readout timing. "+notes)
+        return [],[dict(status="proposed",comparison_id=None,arms=["future cleared control","lead sentence edit"],
+                        varied=["lead sentence — "+edit],held_fixed=controls,decision_rule=rule,**design)],[],issues+["no eligible creative base"],notes
     element="lead sentence"
     edit="Lead with the qualifying action "+req.success_event.replace("_"," ")+"."
     controls=["offer","CTA","audience","placement","budget","measurement window"]
@@ -86,11 +137,12 @@ def creative(x,frames,buy,balance):
             rate=100*r["cta_clicks"]/n if n else None
             refs.append((r["segment_report_id"],f"{did} {r['segment_start_ms']}-{r['segment_end_ms']} ms, "
                          f"{r['cta_clicks']}/{n} clicks per starts = {round(rate,3) if n else 'unknown'} per 100."))
-        if len(segments)>1 and "opening" in q and frames.get(did):
-            later_frames=[f for f in frames[did] if "ms" in f and f["ms"]>=segments[0]["segment_end_ms"]]
+        if len(segments)>1 and "opening" in q and frames.get(did) and b in candidates:
+            later_frames=[f for f in frames[did] if f.get("served_window") and "ms" in f
+                          and any(s["segment_start_ms"]<=f["ms"]<s["segment_end_ms"] for s in segments[1:])
+                          and cue_match(f.get("ocr"),req.question,ad)]
             if later_frames:
-                pattern=r"pickup|time|pick\b|works" if "selector" in q else r"pickup|time|order|ahead"
-                target=max(later_frames,key=lambda f:len(re.findall(pattern,f["ocr"] or "",re.I)))
+                target=min(later_frames,key=lambda f:f["ms"])
                 base=b
                 element="opening shot"
                 detail=f"{target['ms']} ms, OCR {target['ocr'] or 'unreadable'}"
@@ -103,54 +155,52 @@ def creative(x,frames,buy,balance):
                     notes+=(f" {did} opening {rate(segments[0]):.3f} versus {rate(later):.3f} CTA clicks per 100 "
                             f"starts in the interval containing {target['ms']} ms. Later viewers are selected, "
                             "so test the edit before attributing lift.")
-                if "selector" in q and not re.search("pickup|time",target["ocr"] or "",re.I):
-                    issues.append("verify selector visually")
-    if "approved cue" in q and buy:
-        base=next(b for b in candidates if (b["delivery"]["scope_id"],b["ad"]["ad_id"]) in buy)
-        ad=base["ad"]
-        detail=(ad["ad_copy"] or "")[:140]
-        controls+=["destination","approved cue","language","creative asset"]
-        element="caption layout"
-        edit="Compare the current caption with the same words and order, adding a line break after the first sentence."
-        if not re.search(r"[.!?]\s+\S",detail):
-            edit="Compare the existing caption with the same wording split over two lines at a phrase boundary."
-    elif "framing" in q:
-        element,edit="cup framing","Compare one versus two cups of the same flavor."
-        controls+=["flavor","caption","background"]
-    elif "starter tests" in q:
-        edit="Run the starter tests before submitting your change for review."
-    elif "verification" in q:
-        edit="Verify the output of your first assigned workflow before marking it complete."
-    elif "size cue" in q:
-        edit="Check your size before placing your order."
-    elif "model check" in q or "model-check" in q:
-        edit="Check your dresser model for eligibility before requesting a kit."
-    elif "crop" in q:
-        element,edit="crop","Enlarge the product within the same frame."
-        controls+=["product","caption"]
-    elif "delivery-message" in q:
-        edit="Check the delivery terms on your first order."
-    elif "both channels" in q:
-        edit="Publish your first post to both channels from this workspace."
-    elif "four eligible phones" in q:
-        edit="Check that all four phones qualify before signing up."
-    elif "phone model" in q:
-        edit="Check your phone model before choosing a colour."
-    elif "concrete cost" in q:
-        edit="See how your finance team can review AI spend by provider and model."
-    elif "electric van" in q:
-        edit="Confirm the electric trim with the dealer before booking your drive."
-    elif "poster" in q and ("earlier" in q or "earlier prompt" in q):
-        element,edit="overlay timing","Show the existing poster instructions at the start of the same shot."
-        controls+=["footage","overlay text","duration"]
-    elif proposals and element=="lead sentence":
+                issues.append("verify opening cue and proposed treatment visually")
+            else:
+                issues.append("opening cue not established by sampled frames")
+    conditional="approved cue" in q and not buy
+    if "approved cue" in q:
+        controls=["approved cue","audience","placement","offer","destination","CTA","language",
+                  "creative asset","caption wording","budget","measurement window"]
+        if conditional:
+            issues.append("no verified base for rollout test")
+            notes+=" No spend or launch before placement sign-off. Use the same cleared master in both arms."
+            element="caption layout"
+            edit="Compare original layout with one line break before the last phrase, retaining all words and their order."
+            detail=""
+        else:
+            base=next(b for b in candidates if (b["delivery"]["scope_id"],b["ad"]["ad_id"]) in buy)
+            detail=(base["ad"]["ad_copy"] or "")[:140]
+            element="caption layout"
+            edit="Compare original layout with one line break before the final phrase. Preserve wording and order."
+    elif gate:
+        base=next(b for b in candidates if b["delivery"]["delivery_id"]==gate[1])
+        notes+=" "+gate[2]
+        detail=(base["ad"]["ad_copy"] or "")[:140]
+        element="lead sentence"
+        edit="Move the existing action instruction to the first sentence without changing its wording."
+        controls+=["asset","destination","language"]
+    elif "draft creative question" in q:
+        idea=re.search(r"draft creative question is [‘'\"]?([^?]+)",req.question,re.I)
+        if idea:
+            element,change=draft_edit(idea[1])
+            edit=change+" Hypothesis to isolate — "+idea[1]+"?"
+            controls+=["destination","total duration","all other copy and visuals"]
+            issues.append("verify proposed treatment")
+        notes+=" No spend on an unapproved draft. Obtain sign-off before launch."
+    elif proposals and element!="opening shot":
+        element,edit,detail,extra_controls=grounded_edit(req.question,base["ad"],req.success_event,data.get("brief",""))
+        focus=brief_focus(data.get("brief",""),req.question,base["ad"],req.success_event)
+        if focus and element=="lead sentence":
+            refs.append((req.campaign_id,"Relevant brief excerpt: "+focus))
+        controls+=extra_controls
         issues.append("tailor treatment to brief")
     if data["peers"]:
         for b in data["peers"]:
             ad=b["ad"]
             refs.append((ad["ad_id"],"Peer only. "+(ad["ad_copy"] or "")[:260]))
-        notes+=" Peer offers and audiences differ. Bundled incentives confound the message effect, so exclude peer rates."
-    if proposals or (frames and re.search("refresh|recommend a change|carry over|what to keep",q)):
+        notes+=" Peer material is inspiration only. Comparable goals, audiences and measurement windows have not been established here, so exclude peer rates."
+    if (proposals and not conditional) or (not proposals and frames and re.search("refresh|recommend a change|carry over|what to keep",q)):
         ad=base["ad"]
         if not proposals:
             element,edit="current execution","Hold changes until placement and asset requirements are verified."
@@ -158,13 +208,12 @@ def creative(x,frames,buy,balance):
         changes.append(dict(ad_variant_id=ad["ad_id"],source_id=ad["ad_id"],element=element,
                             reference=detail or (ad["ad_copy"] or "")[:100],proposed_change=edit))
     if proposals:
-        if "approved cue" in q and not buy:
-            issues.append("no verified base for rollout test")
-            return [],[],refs,issues,notes+" Defer the test until an eligible base creative is cleared."
         direction="lower" if req.objective=="cost_per_outcome" else "higher"
-        rule=(f"Randomize disjoint eligible subjects. Switch only after settlement with {direction} "
+        if not design:
+            notes+=" Confirm test price, available funds and readout timing before launch."
+        rule=(f"Randomize disjoint eligible subjects equally. Switch only after settlement of both arms with strictly {direction} "
               f"{req.objective} for {req.success_event} and {req.secondary_metric} "
-              f"{req.secondary_operator} {float(req.secondary_limit_pct):g}%. "+notes)
-        tests.append(dict(status="proposed",comparison_id=None,arms=["current","edit"],
+              f"{req.secondary_operator} {float(req.secondary_limit_pct):g}%. Keep control on a tie. "+notes)
+        tests.append(dict(status="proposed",comparison_id=None,arms=["cleared control" if conditional else "current",element+" edit"],
                           varied=[element+" — "+edit],held_fixed=controls,decision_rule=rule,**design))
     return changes,tests,refs,issues,notes

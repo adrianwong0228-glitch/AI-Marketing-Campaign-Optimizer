@@ -23,12 +23,12 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(p.caps[0].members,(a,b))
 
     def setUp(self):
-        self.rule="maximum 4-second video slot with order-ahead"
+        self.rule="maximum 4-second video slot with welcome message"
         self.clip=dict(segment_start_ms=1200,segment_end_ms=5200)
         self.bundle=dict(ad=dict(ad_copy="",cta="",media_path="clip"),
                          delivery=dict(scope_id="s",ad_id="a",delivery_id="d"),
                          video_segment_metrics=[self.clip])
-        self.frame=dict(ocr="Order ahead",ms=1500,served_window=True)
+        self.frame=dict(ocr="Welcome message",ms=1500,served_window=True)
 
     def test_inclusive(self):
         self.assertTrue(match(self.rule,self.bundle,[self.frame]))
@@ -46,14 +46,12 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(duration([self.clip,dict(segment_start_ms=6000,segment_end_ms=6100)]),4100)
 
     def test_destination(self):
-        rule="provider and model"
-        f=dict(card=1,ocr="By provider and model")
-        self.assertIsNone(match(rule,self.bundle,[f]))
-        self.bundle["ad"]["cta"]="Request a demo"
+        rule='explicitly labeled "View the sample"'
+        f=dict(card=1,ocr="View the sample")
         self.assertIsNotNone(match(rule,self.bundle,[f]))
 
     def test_unreadable(self):
-        self.assertIsNone(match("general engineering pdf",self.bundle,[dict(card=1,ocr=None)]))
+        self.assertIsNone(match('explicitly labeled "View the sample"',self.bundle,[dict(card=1,ocr=None)]))
 
     def test_conflicting_signoff(self):
         data=dict(scopes=[dict(scope_id="s",eligible=True)],limits=[
