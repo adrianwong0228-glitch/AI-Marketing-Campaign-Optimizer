@@ -43,8 +43,8 @@ class TemporalTests(unittest.TestCase):
     def test_signed_replacement_and_dashboard(self):
         old = report(reported_on="2026-01-05", count=15)
         correction = report(count=7, reported_on="2026-01-08",
-                            measurement_definition="Signed correction to an earlier total. An incomplete port was excluded.")
-        dashboard = report(count=22, measurement_definition="Dashboard placeholder for rolling submissions.")
+                            measurement_definition="Signed review replacing the cumulative snapshot. Exclusions include an incomplete sample row.")
+        dashboard = report(count=22, measurement_definition="Operational dashboard export. Rolling submissions.")
         result = resolve(REQ, [dashboard, old, correction], "d")
         self.assertEqual((result.status, result.row["count"]), ("confirmed", 7))
         self.assertEqual(resolve(replace(REQ, as_of=date(2026, 1, 7)),

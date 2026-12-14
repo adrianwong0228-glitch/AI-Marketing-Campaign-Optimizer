@@ -1,5 +1,6 @@
 """Independent SQL checks for retrieval and historical metrics. No allocation verdicts."""
 import sqlite3
+from collections import Counter
 from contextlib import closing
 from fractions import Fraction
 
@@ -47,6 +48,12 @@ def verify(analysis: Analysis, db: sqlite3.Connection):
                  and result.scope_id == delivery["scope_id"], did, "attribution mismatch")
         ad = db.execute("SELECT * FROM ads WHERE ad_id=?", (result.ad_id,)).fetchone()
         _require(dict(ad) == bundle["ad"], did, "creative mismatch")
+        for table in ("ab_tests", "video_segment_metrics"):
+            published = [dict(r) for r in db.execute(
+                f"SELECT * FROM {table} WHERE delivery_id=? AND reported_on<=?", (did, cutoff))]
+            # Preserve multiplicity: an accidental duplicate assignment is not a new cohort.
+            identity = lambda rows: Counter(tuple(sorted(r.items())) for r in rows)
+            _require(identity(published) == identity(bundle[table]), did, f"{table} history mismatch")
         required = {key, req.campaign_id, did, result.ad_id, result.scope_id}
         for table, obs in (("outcome_reports", result.outcome_report),
                            ("secondary_reports", result.secondary_report)):
@@ -117,7 +124,8 @@ from contextlib import contextmanager
 
 @contextmanager
 def source_db(api):
-    tables = ("case_scopes", "delivery_report", "ads", "ad_limits", "outcome_reports", "secondary_reports")
+    tables = ("case_scopes", "delivery_report", "ads", "ad_limits", "outcome_reports", "secondary_reports",
+              "ab_tests", "video_segment_metrics")
     with closing(sqlite3.connect(":memory:", uri=True)) as db:
         db.row_factory = sqlite3.Row
         for i, name in enumerate(tables):

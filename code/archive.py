@@ -169,7 +169,7 @@ class Archive:
         local = {b["delivery"]["delivery_id"] for b in deliveries}
         refs = set(re.findall(r"\bdelivery_\d+\b", req.question))
         peers = [self.peer(case_id, ref) for ref in sorted(refs - local)]
-        if not refs and "peer" in req.question.lower():
+        if not peers and ("peer" in req.question.lower() or "worth borrowing" in req.question.lower()):
             brands = {ad["brand"] for group in self._tables["ads"].values() for ad in group
                       if ad["ad_source"] == "peer" and ad["campaign_id"] == req.campaign_id}
             for brand in sorted(brands):

@@ -1,4 +1,4 @@
-"""Positive evidence only. Missing frames cannot prove a visual exclusion."""
+"""Conservative placement checks for explicitly supported rule formats."""
 import re
 from dataclasses import dataclass
 
@@ -21,64 +21,61 @@ def duration(segments):
     return sum(end-start for start,end in intervals)
 
 
+def _normal(text):
+    return " ".join((text or "").casefold().split())
+
+
 def match(rule,b,frames):
+    """Return positive observed support only for a fully parsed rule; else defer."""
     ad=b["ad"]
-    copy=(ad["ad_copy"] or "").lower()
-    cta=(ad["cta"] or "").lower()
-    if "body copy" in rule:
-        letters=[c for c in copy if c.isalpha()]
-        if len(letters)<12:
+    copy=_normal(ad["ad_copy"])
+    cta=_normal(ad["cta"])
+    normalized=_normal(rule)
+
+    # Parsed copy + CTA + no-attachment requirement; no product name is assumed.
+    terms=re.fullmatch(
+        r"(?:inventory confirmed a )?caption-only placement\. show the ([\w -]+?) promise in copy with ([\w ]+?) and send no attached image or video\.?",
+        normalized)
+    if terms:
+        topic=_normal(terms[1]).replace("-"," ")
+        expected_cta=_normal(terms[2])
+        if not ad["media_path"] and topic in copy and cta==expected_cta:
+            return f"No attachment, {terms[1]} in copy and {ad['cta']} CTA"
+        return
+
+    # A quoted label can be checked against a served still or a played video frame.
+    label=re.fullmatch(r'explicitly labeled "(.+?)"\.?',normalized)
+    if label:
+        expected=_normal(label[1])
+        for frame in frames:
+            text=_normal(frame.get("ocr"))
+            if not text:
+                continue
+            if "ms" in frame and (not frame.get("served_window") or not any(
+                    segment["segment_start_ms"]<=frame["ms"]<segment["segment_end_ms"]
+                    for segment in b["video_segment_metrics"])):
+                continue
+            if expected in text:
+                location=(f"{frame['ms']} ms of asset" if "ms" in frame
+                          else f"card {frame.get('card', '?')}")
+                return f"{location}, OCR {text}"
+        return
+
+    # Generic maximum-duration cue check. Other video/business rules stay open.
+    video=re.fullmatch(r"maximum (\d+)-second video slot with ([\w -]+)",normalized)
+    if video:
+        played=duration(b["video_segment_metrics"])
+        if not played or played>1000*int(video[1]):
             return
-        if "telugu body copy" in rule and sum("\u0c00"<=c<="\u0c7f" for c in letters)>len(letters)/2:
-            return "Telugu script in body copy"
-        if "english body copy" in rule and all(c.isascii() for c in letters) and len(
-                set(re.findall(r"\w+",copy)) & {"in","your","the","to","and","for","with"})>=3:
-            return "English function words in Latin body copy"
+        cue=_normal(video[2]).replace("-"," ")
+        for frame in frames:
+            text=_normal(frame.get("ocr"))
+            if (text and frame.get("served_window") and "ms" in frame
+                    and any(s["segment_start_ms"]<=frame["ms"]<s["segment_end_ms"]
+                            for s in b["video_segment_metrics"])
+                    and cue in text):
+                return f"{frame['ms']} ms of asset, {played} ms played, OCR {text}"
         return
-    if "caption-only" in rule:
-        if not ad["media_path"] and "pickup time" in copy and cta=="install now":
-            return "No attachment, pickup time in caption and Install Now CTA"
-        return
-    if "fits a route" in rule and cta=="learn more" and re.search("e-tech electric.*route.*[?]",copy):
-        return "Electric trim and route question with Learn More CTA"
-    seconds=re.search(r"maximum (\d+)-second video slot",rule)
-    played=duration(b["video_segment_metrics"])
-    for f in frames:
-        text=" ".join((f["ocr"] or "").lower().split())
-        if not text:
-            continue
-        if "ms" in f and (not f["served_window"] or not any(
-                r["segment_start_ms"]<=f["ms"]<r["segment_end_ms"] for r in b["video_segment_metrics"])):
-            continue
-        found=False
-        if seconds and "order-ahead" in rule:
-            found=bool("ms" in f and played and played<=1000*int(seconds[1]) and "order ahead" in text)
-        elif "provider and model" in rule:
-            found="provider and model" in text and cta=="request a demo"
-        elif "ownership breakdown" in rule:
-            found="team" in text and "project" in text and cta=="learn more"
-        elif "written anchoring safety headline" in rule:
-            found="anchoring" in text and "safe" in text and "model" in copy
-        elif "payment-method list" in rule:
-            found="payment method" in text and "card" in text and "pay" in text
-        elif "purple payment links title" in rule:
-            found="payment links" in text and f.get("purple_pct",0)>=20
-        elif "explicitly labeled" in rule:
-            label=rule.split("explicitly labeled ",1)[1].split(".")[0].strip(" “”")
-            found=bool(label and label in text)
-        elif "general engineering pdf" in rule:
-            found="platform engineering: from" in text and "financial services" not in text
-        elif "financial-services pdf" in rule:
-            found="financial services" in text
-        elif "exact e-tech electric" in rule:
-            found="e-tech electric" in text and cta=="book now"
-        elif "starting monthly price" in rule:
-            found=bool(re.search(r"\$\s*\d+.*\bmo(?:nth)?\b",text) and re.search(r"\b4 lines\b",text))
-        elif "populated weekly shift schedule" in rule:
-            found="this week" in text and len(re.findall(r"\d+[ap]\b",text))>=3
-        if found:
-            location=f"{f['ms']} ms of asset, {played} ms played" if "ms" in f else f"card {f['card']}"
-            return f"{location}, OCR {text}"
 
 
 def approvals(data,frames):
